@@ -108,6 +108,9 @@
   });
   const sequenceDropdown = createDropdown("sequence", selectSequence);
   window.selectDashboardSequence = selectSequence;
+  window.selectDashboardCellTrack = cellTrack => {
+    selectCellTrack(cellTrack, window.dashboardSelection?.sequence);
+  };
 
   function showLoadError(...message) {
     cellTrackDropdown.showUnavailable();
