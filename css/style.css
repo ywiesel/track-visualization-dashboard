@@ -56,3 +56,14 @@ footer{font-size:11px;color:var(--muted);margin:15px 2px 0}
 .axis .heatmap-sequence-active{fill:var(--ink);font-weight:750}
 .heatmap-sequence-outline{fill:none;stroke:var(--ink);stroke-width:1.5;visibility:hidden;pointer-events:none}
 .heatmap-sequence-outline.heatmap-sequence-active{visibility:visible}
+
+.movement-row{cursor:pointer;outline:none}
+.movement-active-band{fill:transparent}
+.movement-row.is-active .movement-active-band,.movement-row:focus-visible .movement-active-band{fill:#eaf3fb}
+.movement-label,.movement-axis-label{fill:var(--ink);font-size:12px}
+.movement-row.is-active .movement-label{font-weight:750;fill:#124f7b}
+.movement-whisker{stroke:#66859a;stroke-width:1.5}
+.movement-box{fill:#8fb2c8;stroke:#66859a;stroke-width:1.5}
+.movement-row.is-active .movement-box{fill:#548ee5}
+.movement-median{stroke:#17384f;stroke-width:3}
+.movement-outlier{fill:#5485a2;fill-opacity:.55}
