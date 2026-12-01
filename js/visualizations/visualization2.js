@@ -198,8 +198,11 @@
                 ? `${sequence} · Frames ${frameRangeStart}–${frameRangeEnd} · ` +
                   `Average displacement: ${value.averageDisplacement.toFixed(2)}`
                 : `${sequence} · Frames ${frameRangeStart}–${frameRangeEnd} · ` +
-                  "No observations"
+                      "No observations"
               );
+            })
+            .on("mouseleave", () => {
+              details.text("Hover over a square to see its details.");
             });
       }
     }
