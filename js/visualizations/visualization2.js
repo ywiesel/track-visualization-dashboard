@@ -4,92 +4,124 @@
   let datasets = [];
   let manifestLoaded = false;
   let latestRequest = 0;
-  let currentFrameFilter = null;
   let currentCellTrack = null;
-  
+  let frameGroupSize = 10;
+  let loadedSequences = [];
+
   function showMessage(message) {
     container.text(message);
   }
 
   function highlightSequence() {
     const selectedSequence = window.dashboardSelection?.sequence;
-    container.selectAll(".heatmap-sequence-label, .heatmap-sequence-outline")
-      .classed("heatmap-sequence-active", sequence => sequence === selectedSequence);
+
+    container
+      .selectAll(".heatmap-sequence-label, .heatmap-sequence-outline")
+      .classed(
+        "heatmap-sequence-active",
+        sequence => sequence === selectedSequence
+      );
   }
 
-  function renderHeatMap(averages, selectedDatasets) {
+  function calculateAverages() {
+    const averages = [];
+
+    for (const dataset of loadedSequences) {
+      const bins = new Map();
+
+      for (const row of dataset.rows) {
+        const frameText = row.frame_t?.trim();
+        const displacementText = row.DISPLACEMENT?.trim();
+
+        if (!frameText || !displacementText) continue;
+
+        const frame = Number(frameText);
+        const displacement = Number(displacementText);
+
+        if (!Number.isFinite(frame) || !Number.isFinite(displacement)) {
+          continue;
+        }
+
+        const frameRangeStart =
+          Math.floor(frame / frameGroupSize) * frameGroupSize;
+
+        const bin = bins.get(frameRangeStart) ?? {sum: 0, count: 0};
+        bin.sum += displacement;
+        bin.count += 1;
+        bins.set(frameRangeStart, bin);
+      }
+
+      for (const [frameRangeStart, bin] of bins) {
+        averages.push({
+          sequence: dataset.sequence,
+          frameRangeStart,
+          averageDisplacement: bin.sum / bin.count,
+          observationCount: bin.count
+        });
+      }
+    }
+
+    return averages;
+  }
+
+  function renderHeatMap() {
     container.selectAll("*").remove();
+
+    const averages = calculateAverages();
 
     if (averages.length === 0) {
       showMessage("No displacement values were found for this cell line.");
       return;
     }
 
-    const sequences = selectedDatasets.map(dataset => dataset.sequence);
-    const frameRanges = [...new Set(averages.map(d => d.frameRangeStart))]
-      .sort((a, b) => a - b);
+    const sequences = loadedSequences.map(dataset => dataset.sequence);
 
-    if (currentFrameFilter === null) {
-      currentFrameFilter = [frameRanges[0], frameRanges[frameRanges.length - 1]];
-    }
-
-    const [startRange, endRange] = currentFrameFilter;
-    const visibleFrameRanges = frameRanges.filter(
-      range => range >= startRange && range <= endRange
+    // Keep empty time ranges visible, including gaps with no observations.
+    const firstRange = d3.min(averages, d => d.frameRangeStart);
+    const lastRange = d3.max(averages, d => d.frameRangeStart);
+    const frameRanges = d3.range(
+      firstRange,
+      lastRange + frameGroupSize,
+      frameGroupSize
     );
 
     const controls = container.append("div")
       .attr("class", "heatmap-controls");
 
-    const startLabel = controls.append("label")
-      .text(`Start frame range: ${startRange}`);
+    const label = controls.append("label")
+      .attr("for", "frame-group-size")
+      .text("Frames per group");
 
-    const startSlider = startLabel.append("input")
-      .attr("type", "range")
-      .attr("min", 0)
-      .attr("max", frameRanges.length - 1)
-      .attr("step", 1)
-      .property("value", frameRanges.indexOf(startRange));
+    const groupSelect = label.append("select")
+      .attr("id", "frame-group-size")
+      .on("change", function() {
+        frameGroupSize = Number(this.value);
+        renderHeatMap();
+      });
 
-    const endLabel = controls.append("label")
-      .text(`Last frame-range start: ${endRange}`);
-
-    const endSlider = endLabel.append("input")
-      .attr("type", "range")
-      .attr("min", 0)
-      .attr("max", frameRanges.length - 1)
-      .attr("step", 1)
-      .property("value", frameRanges.indexOf(endRange));
-
-    function updateFrameFilter() {
-      let startIndex = Number(startSlider.property("value"));
-      let endIndex = Number(endSlider.property("value"));
-
-      if (startIndex > endIndex) {
-        startIndex = endIndex;
-        startSlider.property("value", startIndex);
-      }
-
-      currentFrameFilter = [frameRanges[startIndex], frameRanges[endIndex]];
-      renderHeatMap(averages, selectedDatasets);
-    }
-
-    startSlider.on("input", updateFrameFilter);
-    endSlider.on("input", updateFrameFilter);
+    groupSelect.selectAll("option")
+      .data([5, 10, 15])
+      .join("option")
+      .attr("value", d => d)
+      .property("selected", d => d === frameGroupSize)
+      .text(d => `${d} frames`);
 
     const width = Math.max(320, container.node().clientWidth);
-    const margin = {top: 42, right: 16, bottom: 38, left: 82};
-    const rowHeight = 27;
+    const margin = {top: 42, right: 16, bottom: 12, left: 82};
+    const rowHeight = 22;
     const height = margin.top + sequences.length * rowHeight + margin.bottom;
 
     const svg = container.append("svg")
       .attr("viewBox", `0 0 ${width} ${height}`)
       .attr("height", height)
       .attr("role", "img")
-      .attr("aria-label", "Average displacement by sequence and 50-frame range");
+      .attr(
+        "aria-label",
+        `Average displacement by sequence and ${frameGroupSize}-frame group`
+      );
 
     const x = d3.scaleBand()
-      .domain(visibleFrameRanges)
+      .domain(frameRanges)
       .range([margin.left, width - margin.right])
       .padding(0.04);
 
@@ -99,26 +131,35 @@
       .padding(0.08);
 
     const colorExtent = d3.extent(averages, d => d.averageDisplacement);
+
+    const colorDomain = colorExtent[0] === colorExtent[1]
+      ? [colorExtent[0] - 1, colorExtent[1] + 1]
+      : colorExtent;
+
     const color = d3.scaleSequential(d3.interpolateBlues)
-      .domain(colorExtent[0] === colorExtent[1]
-        ? [colorExtent[0] - 1, colorExtent[1] + 1]
-        : colorExtent);
+      .domain(colorDomain);
 
     const values = new Map(
       averages.map(d => [`${d.sequence}|${d.frameRangeStart}`, d])
     );
 
+    // Show fewer axis labels when there are many frame groups.
+    const labelInterval = Math.max(1, Math.ceil(frameRanges.length / 8));
+    const axisLabels = frameRanges.filter(
+      (_range, index) => index % labelInterval === 0
+    );
+
     svg.append("g")
       .attr("class", "axis")
       .attr("transform", `translate(0,${margin.top})`)
-      .call(d3.axisTop(x).tickFormat(d => d));
+      .call(d3.axisTop(x).tickValues(axisLabels));
 
     svg.append("text")
       .attr("x", (margin.left + width - margin.right) / 2)
       .attr("y", 18)
       .attr("text-anchor", "middle")
       .attr("class", "axis-label")
-      .text("Frame range start (50-frame intervals)");
+      .text(`Frame group start (${frameGroupSize}-frame groups)`);
 
     const yAxis = svg.append("g")
       .attr("class", "axis")
@@ -128,25 +169,33 @@
     yAxis.selectAll(".tick text")
       .classed("heatmap-sequence-label", true)
       .style("cursor", "pointer")
-      .on("click", (_event, sequence) => window.selectDashboardSequence(sequence));
+      .on("click", (_event, sequence) =>
+        window.selectDashboardSequence(sequence)
+      );
 
     for (const sequence of sequences) {
-      for (const frameRangeStart of visibleFrameRanges) {
+      for (const frameRangeStart of frameRanges) {
         const value = values.get(`${sequence}|${frameRangeStart}`);
+        const frameRangeEnd = frameRangeStart + frameGroupSize - 1;
 
         svg.append("rect")
           .attr("x", x(frameRangeStart))
           .attr("y", y(sequence))
           .attr("width", x.bandwidth())
           .attr("height", y.bandwidth())
-          .attr("fill", value ? color(value.averageDisplacement) : "#f1f4f7")
+          .attr(
+            "fill",
+            value ? color(value.averageDisplacement) : "#f1f4f7"
+          )
           .style("cursor", "pointer")
           .on("click", () => window.selectDashboardSequence(sequence))
           .append("title")
           .text(value
-            ? `${sequence}, frames ${frameRangeStart}–${frameRangeStart + 49}: ` +
+            ? `${sequence}, frames ${frameRangeStart}–${frameRangeEnd}: ` +
               `average displacement ${value.averageDisplacement.toFixed(2)}`
-            : `${sequence}, frames ${frameRangeStart}–${frameRangeStart + 49}: no observations`);
+            : `${sequence}, frames ${frameRangeStart}–${frameRangeEnd}: ` +
+              "no observations"
+          );
       }
     }
 
@@ -158,18 +207,46 @@
       .attr("y", sequence => y(sequence) - 1)
       .attr("width", width - margin.left - margin.right + 2)
       .attr("height", y.bandwidth() + 2);
+
     highlightSequence();
 
-    container.append("p")
-      .attr("class", "chart-note")
-      .text("Darker squares indicate higher average displacement. Blank squares indicate no observations in that frame range.");
+    const legend = container.append("div")
+      .attr("class", "heatmap-legend");
+
+    legend.append("span")
+      .text("Average displacement");
+
+    const legendScale = legend.append("div")
+      .attr("class", "heatmap-legend-scale");
+
+    legendScale.append("span")
+      .text(colorExtent[0].toFixed(1));
+
+    legendScale.append("div")
+      .attr("class", "heatmap-legend-gradient")
+      .style(
+        "background",
+        `linear-gradient(to right, ${color(colorDomain[0])}, ` +
+        `${color(colorDomain[1])})`
+      );
+
+    legendScale.append("span")
+      .text(colorExtent[1].toFixed(1));
+
+    const missing = legend.append("div")
+      .attr("class", "heatmap-legend-missing");
+
+    missing.append("span")
+      .attr("class", "heatmap-missing-swatch");
+
+    missing.append("span")
+      .text("No observations");
   }
 
   async function loadCellTrack(cellTrack) {
     const requestId = ++latestRequest;
-
     currentCellTrack = cellTrack;
-    currentFrameFilter = null;
+
     showMessage(`Loading ${cellTrack} sequences…`);
 
     const selectedDatasets = datasets.filter(
@@ -182,57 +259,20 @@
     }
 
     try {
-      const averages = [];
-
-      for (const dataset of selectedDatasets) {
-        const rows = await d3.csv(dataset.path);
-
-        if (requestId !== latestRequest) return;
-
-        const bins = new Map();
-
-        for (const row of rows) {
-          const frame = Number(row.frame_t);
-          const displacementText = row.DISPLACEMENT?.trim();
-
-          if (
-            !Number.isFinite(frame) ||
-            displacementText === undefined ||
-            displacementText === ""
-          ) {
-            continue;
-          }
-
-          const displacement = Number(displacementText);
-
-          if (!Number.isFinite(displacement)) {
-            continue;
-          }
-
-          const frameRangeStart = Math.floor(frame / 50) * 50;
-          const current = bins.get(frameRangeStart) ?? {sum: 0, count: 0};
-
-          current.sum += displacement;
-          current.count += 1;
-          bins.set(frameRangeStart, current);
-        }
-
-        for (const [frameRangeStart, values] of bins) {
-          averages.push({
-            cellTrack: dataset.cellTrack,
-            sequence: dataset.sequence,
-            frameRangeStart,
-            averageDisplacement: values.sum / values.count,
-            observationCount: values.count
-          });
-        }
-      }
+      const sequences = await Promise.all(
+        selectedDatasets.map(async dataset => ({
+          sequence: dataset.sequence,
+          rows: await d3.csv(dataset.path)
+        }))
+      );
 
       if (requestId !== latestRequest) return;
 
-      renderHeatMap(averages, selectedDatasets);
+      loadedSequences = sequences;
+      renderHeatMap();
     } catch (error) {
       if (requestId !== latestRequest) return;
+
       currentCellTrack = null;
       showMessage(`Could not load the CSV data: ${error.message}`);
     }
@@ -240,6 +280,7 @@
 
   window.addEventListener("dashboardselectionchange", event => {
     if (!manifestLoaded) return;
+
     if (event.detail.cellTrack === currentCellTrack) {
       highlightSequence();
     } else {
@@ -250,6 +291,7 @@
   async function initialize() {
     try {
       const response = await fetch("data/datasets.json");
+
       if (!response.ok) {
         throw new Error(`Dataset list request failed (${response.status}).`);
       }
