@@ -65,7 +65,7 @@
   }
 
   function renderHeatMap() {
-    container.selectAll("*").remove();
+    container.text("");
 
     const averages = calculateAverages();
 
@@ -90,21 +90,19 @@
 
     const label = controls.append("label")
       .attr("for", "frame-group-size")
-      .text("Frames per group");
-
-    const groupSelect = label.append("select")
+      .text(`Frames per group: ${frameGroupSize}`);
+    
+    label.append("input")
       .attr("id", "frame-group-size")
-      .on("change", function() {
+      .attr("type", "range")
+      .attr("min", 5)
+      .attr("max", 15)
+      .attr("step", 5)
+      .property("value", frameGroupSize)
+      .on("input", function() {
         frameGroupSize = Number(this.value);
         renderHeatMap();
       });
-
-    groupSelect.selectAll("option")
-      .data([5, 10, 15])
-      .join("option")
-      .attr("value", d => d)
-      .property("selected", d => d === frameGroupSize)
-      .text(d => `${d} frames`);
 
     const width = Math.max(320, container.node().clientWidth);
     const margin = {top: 42, right: 16, bottom: 12, left: 82};
