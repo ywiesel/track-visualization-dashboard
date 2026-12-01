@@ -73,3 +73,4 @@ footer{font-size:11px;color:var(--muted);margin:15px 2px 0}
 .heatmap-legend-gradient{width:120px;height:12px;border:1px solid #c7d1dc}
 .heatmap-legend-missing{display:flex;align-items:center;gap:5px}
 .heatmap-missing-swatch{width:12px;height:12px;background:#f1f4f7;border:1px solid #c7d1dc}
+.heatmap-details{margin-top:8px;padding:8px 10px;border:1px solid #cbd5df;border-left:4px solid var(--accent);border-radius:7px;background:#f8fbfe;color:var(--ink);font-size:12px}
