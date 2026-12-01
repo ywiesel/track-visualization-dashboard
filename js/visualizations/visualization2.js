@@ -99,9 +99,10 @@
       .attr("max", 15)
       .attr("step", 5)
       .property("value", frameGroupSize)
-      .on("input", function() {
+      .on("change", function() {
         frameGroupSize = Number(this.value);
         renderHeatMap();
+        document.querySelector("#frame-group-size")?.focus({preventScroll: true});
       });
 
     const width = Math.max(320, container.node().clientWidth);
@@ -171,6 +172,11 @@
         window.selectDashboardSequence(sequence)
       );
 
+    const details = container.append("div")
+      .attr("class", "heatmap-details")
+      .attr("role", "status")
+      .text("Hover over a square to see its details.");
+    
     for (const sequence of sequences) {
       for (const frameRangeStart of frameRanges) {
         const value = values.get(`${sequence}|${frameRangeStart}`);
@@ -186,14 +192,15 @@
             value ? color(value.averageDisplacement) : "#f1f4f7"
           )
           .style("cursor", "pointer")
-          .on("click", () => window.selectDashboardSequence(sequence))
-          .append("title")
-          .text(value
-            ? `${sequence}, frames ${frameRangeStart}–${frameRangeEnd}: ` +
-              `average displacement ${value.averageDisplacement.toFixed(2)}`
-            : `${sequence}, frames ${frameRangeStart}–${frameRangeEnd}: ` +
-              "no observations"
-          );
+            .on("click", () => window.selectDashboardSequence(sequence))
+            .on("mouseenter", () => {
+              details.text(value
+                ? `${sequence} · Frames ${frameRangeStart}–${frameRangeEnd} · ` +
+                  `Average displacement: ${value.averageDisplacement.toFixed(2)}`
+                : `${sequence} · Frames ${frameRangeStart}–${frameRangeEnd} · ` +
+                  "No observations"
+              );
+            });
       }
     }
 
