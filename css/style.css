@@ -67,17 +67,3 @@ footer{font-size:11px;color:var(--muted);margin:15px 2px 0}
 .movement-row.is-active .movement-box{fill:#548ee5}
 .movement-median{stroke:#17384f;stroke-width:3}
 .movement-outlier{fill:#5485a2;fill-opacity:.55}
-
-/* Compact dashboard layout for wider screens */
-@media(min-width:761px){
-  main{max-width:1600px;padding:14px 20px 20px}
-  .page-header{margin-bottom:10px}
-  h1{font-size:28px;margin:4px 0}
-  .intro{max-width:none;font-size:13px}
-  .card{padding:12px 16px;margin-bottom:10px}
-  .visual-grid{gap:10px;margin-bottom:10px}
-  .visual-card h2{margin-bottom:6px}
-  .heatmap-controls{margin:2px 0 6px}
-  .chart-note{margin-top:5px}
-  footer{margin-top:8px}
-}
