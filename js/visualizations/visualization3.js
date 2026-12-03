@@ -10,6 +10,7 @@
   let groups = [];
   let selection;
   let selectedTrack = null;
+  let requestedTrack = null;
   let requestId = 0;
 
   function getTracks(rows) {
@@ -51,6 +52,15 @@
     summary.textContent = tracks.length
       ? `${selection.sequence} · ${tracks.length.toLocaleString()} tracks · ${tracks[0].duration}–${tracks.at(-1).duration} frames`
       : `${selection.sequence} · No tracks with valid frames`;
+  }
+
+  function findRequestedTrack() {
+    if (!requestedTrack || selection?.cellTrack !== requestedTrack.cellTrack) return;
+    const group = groups.find(group => group.sequence === requestedTrack.sequence);
+    const track = group?.tracks.find(track => track.id === requestedTrack.id);
+    selectedTrack = track ? {...track, sequence: group.sequence} : null;
+    requestedTrack = null;
+    if (!track) details.textContent = "This track has no valid duration data.";
   }
 
   function showSelectedTrack() {
@@ -154,6 +164,7 @@
         });
     });
 
+    findRequestedTrack();
     showSelectedTrack();
   }
 
@@ -191,7 +202,17 @@
     }
   }
 
-  window.addEventListener("dashboardselectionchange", event => loadSelection(event.detail));
+  window.addEventListener("dashboardselectionchange", event => {
+    requestedTrack = null;
+    loadSelection(event.detail);
+  });
+  window.addEventListener("dashboardtrackselect", event => {
+    requestedTrack = event.detail;
+    if (groups.length && selection?.cellTrack === requestedTrack.cellTrack) {
+      findRequestedTrack();
+      showSelectedTrack();
+    }
+  });
   window.addEventListener("resize", render);
   if (window.dashboardSelection) loadSelection(window.dashboardSelection);
 })();

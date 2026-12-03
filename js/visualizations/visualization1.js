@@ -1,9 +1,15 @@
 (() => {
   const container = d3.select("#visualization1");
+  const style = document.createElement("style");
+  style.textContent = `.movement-outlier.is-selected,.duration-dot.is-selected { fill:#b42318; fill-opacity:1; stroke:#fff; stroke-width:2; r:5px; }`;
+  document.head.appendChild(style);
   let summaries = [];
+  let selectedOutlier = null;
 
   function selectLine(cellTrack) {
+    selectedOutlier = null;
     window.selectDashboardCellTrack?.(cellTrack);
+    highlightSelection();
   }
 
   function render() {
@@ -66,15 +72,28 @@
       d3.select(this).selectAll("circle").data(group.outliers).join("circle")
         .attr("class", "movement-outlier").attr("cx", d => x(d.mean))
         .attr("cy", y(group.cellTrack) + y.bandwidth() / 2).attr("r", 2.5)
+        .classed("is-selected", d => selectedOutlier?.cellTrack === group.cellTrack && selectedOutlier?.sequence === d.sequence && selectedOutlier?.id === d.id)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          selectedOutlier = {cellTrack: group.cellTrack, sequence: d.sequence, id: d.id};
+          window.selectDashboardCellTrack?.(group.cellTrack);
+          window.selectDashboardSequence?.(d.sequence);
+          window.dispatchEvent(new CustomEvent("dashboardtrackselect", {detail: selectedOutlier}));
+          highlightSelection();
+        })
         .append("title").text(d => `${group.cellTrack} · ${d.sequence} · Track ${d.id}: ${d.mean.toFixed(2)} pixels average displacement`);
     });
     rows.append("title").text(d => `${d.cellTrack}: ${d.tracks.length.toLocaleString()} tracks\nMedian ${d.median.toFixed(2)} · Q1 ${d.q1.toFixed(2)} · Q3 ${d.q3.toFixed(2)} pixels\nSelect to filter the dashboard`);
     container.append("p").attr("class", "chart-note")
-      .text("Each box shows the middle 50% of track averages; the line is the median and dots are outliers. Select a cell line to explore its sequences.");
+      .text("Each box shows the middle 50% of track averages; the line is the median and dots are outliers. Select a cell line to explore its sequences, or click an outlier dot to find that track in Visual 3.");
     highlightSelection();
   }
 
   function highlightSelection() {
+    container.selectAll(".movement-outlier").classed("is-selected", function(d) {
+      const group = d3.select(this.parentNode).datum();
+      return selectedOutlier?.cellTrack === group.cellTrack && selectedOutlier?.sequence === d.sequence && selectedOutlier?.id === d.id;
+    });
     container.selectAll(".movement-row")
       .classed("is-active", d => d.cellTrack === window.dashboardSelection?.cellTrack)
       .attr("aria-pressed", d => String(d.cellTrack === window.dashboardSelection?.cellTrack));
