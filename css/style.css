@@ -76,5 +76,5 @@ footer{font-size:11px;color:var(--muted);margin:15px 2px 0}
 .heatmap-details{margin-top:8px;padding:8px 10px;border:1px solid #cbd5df;border-left:4px solid var(--accent);border-radius:7px;background:#f8fbfe;color:var(--ink);font-size:12px}
 
 @media(min-width:900px){
-  main{zoom:0.8}
+  main{zoom:0.6}
 }
